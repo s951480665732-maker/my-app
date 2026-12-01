@@ -1,9 +1,12 @@
 name: Build APK
-on: [push]
+on:
+  push:
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -17,28 +20,35 @@ jobs:
         shell: bash
         run: |
           set -e
+          rm -rf extracted
           unzip -q "WidgetStudio (1).zip" -d extracted
-          project_dir=$(find extracted -type f \( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | sort -u | head -n 1)
 
+          project_dir=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | sort -u | head -n 1)
           if [ -z "$project_dir" ]; then
             project_dir=$(find extracted -type f -name 'build.gradle*' -printf '%h\n' | sort -u | head -n 1)
           fi
 
           if [ -z "$project_dir" ]; then
             echo "Android project was not found"
-            find extracted -maxdepth 3 -type f
+            find extracted -maxdepth 4 -type f
             exit 1
           fi
 
           echo "PROJECT_DIR=$project_dir" >> "$GITHUB_ENV"
 
-      - name: Grant execute permission for gradlew
+      - name: Generate Gradle wrapper
         working-directory: ${{ env.PROJECT_DIR }}
-        run: chmod +x gradlew
+        shell: bash
+        run: |
+          set -e
+          curl -sSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp/gradle
+          /tmp/gradle/gradle-8.7/bin/gradle wrapper --gradle-version 8.7
+          chmod +x gradlew
 
       - name: Build with Gradle
         working-directory: ${{ env.PROJECT_DIR }}
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
